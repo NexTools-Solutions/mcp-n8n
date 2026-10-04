@@ -19,7 +19,7 @@ npx -y @nextoolsolutions/mcp-n8n
 For local development, clone and install:
 
 ```bash
-git clone https://github.com/RPGMais/mcp-n8n.git
+git clone https://github.com/NexTools-Solutions/mcp-n8n.git
 cd mcp-n8n
 npm install
 ```

@@ -297,7 +297,7 @@ Add to your VS Code `settings.json`:
 ## 🏗 Development
 
 ```bash
-git clone https://github.com/RPGMais/mcp-n8n.git
+git clone https://github.com/NexTools-Solutions/mcp-n8n.git
 cd mcp-n8n
 npm install
 ```
@@ -342,7 +342,7 @@ Contributions are welcome! Please:
 
 <div align="center">
 
-Built by [NexTool Solutions](https://github.com/RPGMais)
+Built by [NexTool Solutions](https://github.com/NexTools-Solutions)
 
 If this project helps you, consider giving it a ⭐
 
