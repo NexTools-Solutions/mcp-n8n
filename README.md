@@ -65,7 +65,7 @@ Add to `~/.cursor/mcp.json`:
   "mcpServers": {
     "n8n": {
       "command": "npx",
-      "args": ["-y", "mcp-n8n"],
+      "args": ["-y", "@nextoolsolutions/mcp-n8n"],
       "env": {
         "N8N_BASE_URL": "http://localhost:5678",
         "N8N_API_KEY": "your-api-key"
@@ -87,7 +87,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "n8n": {
       "command": "npx",
-      "args": ["-y", "mcp-n8n"],
+      "args": ["-y", "@nextoolsolutions/mcp-n8n"],
       "env": {
         "N8N_BASE_URL": "http://localhost:5678",
         "N8N_API_KEY": "your-api-key"
@@ -113,7 +113,7 @@ Add to your Windsurf MCP config:
   "mcpServers": {
     "n8n": {
       "command": "npx",
-      "args": ["-y", "mcp-n8n"],
+      "args": ["-y", "@nextoolsolutions/mcp-n8n"],
       "env": {
         "N8N_BASE_URL": "http://localhost:5678",
         "N8N_API_KEY": "your-api-key"
@@ -136,7 +136,7 @@ Add to your VS Code `settings.json`:
     "servers": {
       "n8n": {
         "command": "npx",
-        "args": ["-y", "mcp-n8n"],
+        "args": ["-y", "@nextoolsolutions/mcp-n8n"],
         "env": {
           "N8N_BASE_URL": "http://localhost:5678",
           "N8N_API_KEY": "your-api-key"
