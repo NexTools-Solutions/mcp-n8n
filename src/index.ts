@@ -3,13 +3,13 @@
 /**
  * MCP Server for n8n — the most complete n8n MCP available.
  *
- * 43 tools covering: Workflows, Executions, Data Tables, Tags, Credentials,
+ * 42 tools covering: Workflows, Executions, Data Tables, Tags, Credentials,
  * Users, Variables, Projects, Audit, Webhooks and Health Check.
  *
  * Environment variables:
  *   N8N_BASE_URL    — n8n instance URL (default: http://localhost:5678)
  *   N8N_API_KEY     — API key from Settings → n8n API
- *   N8N_MAX_RETRIES — max retry attempts on 429/5xx (default: 3)
+ *   N8N_MAX_RETRIES — max retry attempts on 429/5xx (default: 3); POST and PATCH only on 429, webhooks never
  *   N8N_TIMEOUT     — request timeout in ms (default: 30000)
  */
 
@@ -20,7 +20,7 @@ import {
   type N8nConfig,
   // Workflows
   listWorkflows, getWorkflow, createWorkflow, updateWorkflow, deleteWorkflow,
-  activateWorkflow, deactivateWorkflow, executeWorkflow,
+  activateWorkflow, deactivateWorkflow,
   getWorkflowTags, updateWorkflowTags,
   // Executions
   listExecutions, getExecution, deleteExecution,
@@ -44,6 +44,7 @@ import {
   // Webhooks
   triggerWebhook,
 } from "./n8n-client.js";
+import { executionView, workflowSummary } from "./views.js";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -65,17 +66,21 @@ function toolResult(text: string, isError = false) {
   return { content: [{ type: "text" as const, text }], isError };
 }
 
+/** structuredContent must be an object: an array fails the tool's outputSchema, so it goes as `{ data: [...] }`. */
 function jsonResult(obj: unknown) {
   const safe: Record<string, unknown> =
-    typeof obj === "object" && obj !== null ? (obj as Record<string, unknown>) : { value: obj };
+    Array.isArray(obj) ? { data: obj }
+    : typeof obj === "object" && obj !== null ? (obj as Record<string, unknown>)
+    : { value: obj };
   return {
     content: [{ type: "text" as const, text: JSON.stringify(safe, null, 2) }],
     structuredContent: safe,
   };
 }
 
+/** No structuredContent: clients check it against the outputSchema even on errors, and would hide the message. */
 function errorResult(msg: string) {
-  return { ...jsonResult({ error: msg }), isError: true };
+  return toolResult(JSON.stringify({ error: msg }, null, 2), true);
 }
 
 /** Wraps a handler — checks API key and catches errors. */
@@ -96,28 +101,34 @@ function wrap<A, R>(fn: (args: A) => Promise<R>) {
 
 const server = new McpServer({
   name: "mcp-n8n",
-  version: "2.0.0",
+  version: "2.2.0",
   description:
     "The most complete MCP server for n8n. Manage workflows, executions, " +
     "data tables, tags, credentials, users, variables, projects, audit and webhooks.",
 });
 
 // ===========================================================================
-// WORKFLOWS (8 tools)
+// WORKFLOWS (7 tools)
 // ===========================================================================
 
 server.registerTool(
   "n8n_list_workflows",
   {
     title: "List workflows",
-    description: "List all workflows. Optionally filter by active status and limit results.",
+    description:
+      "List workflows: id, name, active, isArchived, dates and tags. Optionally filter by active status. When " +
+      "nextCursor is not null there are more: call again with it as cursor. Nodes and connections: n8n_get_workflow.",
     inputSchema: z.object({
       active: z.boolean().optional().describe("Filter by active status"),
       limit: z.number().min(1).max(250).optional().describe("Max items to return (default 100)"),
+      cursor: z.string().optional().describe("Pagination cursor from previous response"),
     }),
     outputSchema: z.object({ data: z.array(z.unknown()), nextCursor: z.string().nullable().optional() }).passthrough(),
   },
-  wrap(async ({ active, limit }) => jsonResult(await listWorkflows(config, { active, limit }))),
+  wrap(async ({ active, limit, cursor }) => {
+    const page = await listWorkflows(config, { active, limit, cursor });
+    return jsonResult({ data: page.data.map(workflowSummary), nextCursor: page.nextCursor ?? null });
+  }),
 );
 
 server.registerTool(
@@ -198,24 +209,8 @@ server.registerTool(
   wrap(async ({ workflowId }) => jsonResult(await deactivateWorkflow(config, workflowId) ?? { active: false })),
 );
 
-server.registerTool(
-  "n8n_execute_workflow",
-  {
-    title: "Execute workflow",
-    description: "Trigger a workflow execution. Optionally send input data.",
-    inputSchema: z.object({
-      workflowId: z.string().describe("Workflow ID"),
-      data: z.record(z.unknown()).optional().describe("Input data for the workflow"),
-    }),
-    outputSchema: z.object({ executionId: z.string(), status: z.string() }).passthrough(),
-  },
-  wrap(async ({ workflowId, data }) => {
-    const result = await executeWorkflow(config, workflowId, data);
-    const exec = result?.data;
-    if (!exec) return toolResult(JSON.stringify(result), true);
-    return jsonResult({ executionId: exec.id, status: exec.status, raw: exec });
-  }),
-);
+// There is no "execute workflow" tool: the public API has no route for it (POST /executions does not exist). A workflow
+// with a Webhook trigger is started with n8n_trigger_webhook.
 
 // ===========================================================================
 // WORKFLOW TAGS (2 tools)
@@ -272,11 +267,23 @@ server.registerTool(
   "n8n_get_execution",
   {
     title: "Get execution",
-    description: "Get the status and result data of a specific execution.",
-    inputSchema: z.object({ executionId: z.string().describe("Execution ID") }),
+    description:
+      "Get an execution: status and dates. With includeData, also the error, the last node executed and the output of " +
+      "each node; long outputs are cut (truncated: true), pass node to read those of one node.",
+    inputSchema: z.object({
+      executionId: z.string().describe("Execution ID"),
+      includeData: z.boolean().optional().describe("Include the error and the output of the nodes (default false)"),
+      node: z.string().optional().describe("Only the output of this node, by its name (implies includeData)"),
+      maxChars: z.number().int().min(1000).max(200_000).optional()
+        .describe("Approximate limit for the output of the nodes, in characters (default 40000)"),
+    }),
     outputSchema: z.object({}).passthrough(),
   },
-  wrap(async ({ executionId }) => jsonResult(await getExecution(config, executionId))),
+  wrap(async ({ executionId, includeData, node, maxChars }) => {
+    const withData = includeData === true || node !== undefined;
+    const execution = await getExecution(config, executionId, { includeData: withData });
+    return jsonResult(withData ? executionView(execution, { node, maxChars }) : execution);
+  }),
 );
 
 server.registerTool(
@@ -788,18 +795,20 @@ server.registerTool(
     title: "Trigger webhook",
     description:
       "Trigger a workflow via its webhook URL. Use isTest=true for test webhooks. " +
-      "The webhookPath is the path configured in the Webhook node.",
+      "The webhookPath is the path configured in the Webhook node. The request is sent once: after an error, check " +
+      "the executions before triggering again.",
     inputSchema: z.object({
       webhookPath: z.string().describe("Webhook path (as configured in the Webhook node)"),
       method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).optional().describe("HTTP method (default POST)"),
       data: z.record(z.unknown()).optional().describe("Request body (JSON)"),
       headers: z.record(z.string()).optional().describe("Custom headers"),
+      query: z.record(z.union([z.string(), z.number(), z.boolean()])).optional().describe("Query parameters"),
       isTest: z.boolean().optional().describe("Use /webhook-test instead of /webhook"),
     }),
     outputSchema: z.object({}).passthrough(),
   },
-  wrap(async ({ webhookPath, method, data, headers, isTest }) =>
-    jsonResult(await triggerWebhook(config, webhookPath, { method, data, headers, isTest }) ?? {}),
+  wrap(async ({ webhookPath, method, data, headers, query, isTest }) =>
+    jsonResult(await triggerWebhook(config, webhookPath, { method, data, headers, query, isTest }) ?? {}),
   ),
 );
 

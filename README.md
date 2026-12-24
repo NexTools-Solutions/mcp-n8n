@@ -4,7 +4,7 @@
 
 **The most complete MCP server for [n8n](https://n8n.io)**
 
-43 tools · Workflows · Data Tables · Tags · Credentials · Users · Webhooks · Audit
+42 tools · Workflows · Data Tables · Tags · Credentials · Users · Webhooks · Audit
 
 [![npm](https://img.shields.io/npm/v/@nextoolsolutions/mcp-n8n.svg)](https://www.npmjs.com/package/@nextoolsolutions/mcp-n8n)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -12,7 +12,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-blue.svg)](https://www.typescriptlang.org/)
 [![MCP SDK](https://img.shields.io/badge/MCP_SDK-1.25-purple.svg)](https://modelcontextprotocol.io/)
 
-[Quick Start](#-quick-start) · [All 43 Tools](#-tools) · [Configuration](#%EF%B8%8F-configuration) · [Contributing](#-contributing)
+[Quick Start](#-quick-start) · [All 42 Tools](#-tools) · [Configuration](#%EF%B8%8F-configuration) · [Contributing](#-contributing)
 
 </div>
 
@@ -24,10 +24,10 @@ Other n8n MCPs cover workflows and executions. **mcp-n8n covers everything** —
 
 | Feature | mcp-n8n | leonardsellem | illuminare | czlonkowski |
 |---|:---:|:---:|:---:|:---:|
-| Workflows (CRUD + execute) | **10** | 7 | 8 | 4 |
+| Workflows (CRUD, activation, tags) | **9** | 7 | 8 | 4 |
 | Executions | **3** | 5 | 3 | 2 |
 | **Data Tables** | **8** | — | — | — |
-| Tags + Workflow Tags | **7** | — | 5 | — |
+| Tags | **5** | — | 5 | — |
 | Credentials | **4** | — | 3 | — |
 | Users | **3** | — | 4 | — |
 | Variables | **3** | — | 3 | — |
@@ -35,7 +35,7 @@ Other n8n MCPs cover workflows and executions. **mcp-n8n covers everything** —
 | Security Audit | **1** | — | 1 | — |
 | Webhooks | **1** | 1 | — | 1 |
 | Health Check | **1** | — | — | 1 |
-| **Total** | **43** | **12** | **33** | **20** |
+| **Total** | **42** | **12** | **33** | **20** |
 
 > **Data Tables** — full CRUD with filters, search, upsert and dry-run. No other MCP has this.
 
@@ -160,27 +160,29 @@ Add to your VS Code `settings.json`:
 
 ## 🛠 Tools
 
-### Workflows (10)
+### Workflows (9)
 
 | Tool | Description |
 |---|---|
-| `n8n_list_workflows` | List all workflows with optional filters |
+| `n8n_list_workflows` | List workflows (id, name, status, dates, tags), with cursor pagination |
 | `n8n_get_workflow` | Get a workflow by ID (includes nodes, connections, settings) |
 | `n8n_create_workflow` | Create a new workflow from JSON |
 | `n8n_update_workflow` | Update an existing workflow (full replacement) |
 | `n8n_delete_workflow` | Permanently delete a workflow |
 | `n8n_activate_workflow` | Activate a workflow for production |
 | `n8n_deactivate_workflow` | Deactivate a workflow |
-| `n8n_execute_workflow` | Trigger execution with optional input data |
 | `n8n_get_workflow_tags` | List tags associated with a workflow |
 | `n8n_update_workflow_tags` | Replace all tags on a workflow |
+
+> The n8n public API has no route to execute a workflow. To start one, give it a Webhook trigger and use
+> `n8n_trigger_webhook`. (`n8n_execute_workflow`, removed in 2.1.0, called a route that does not exist.)
 
 ### Executions (3)
 
 | Tool | Description |
 |---|---|
 | `n8n_list_executions` | List executions with filters (workflow, status, cursor) |
-| `n8n_get_execution` | Get execution status, result data and timing |
+| `n8n_get_execution` | Get execution status and timing; with `includeData`, the error and the output of each node |
 | `n8n_delete_execution` | Delete an execution record |
 
 ### Data Tables (8)
@@ -268,16 +270,16 @@ Add to your VS Code `settings.json`:
 |---|---|---|
 | `N8N_BASE_URL` | `http://localhost:5678` | Your n8n instance URL |
 | `N8N_API_KEY` | — | API key (**required**) |
-| `N8N_MAX_RETRIES` | `3` | Retry attempts on 429 / 5xx errors |
+| `N8N_MAX_RETRIES` | `3` | Retry attempts on 429 / 5xx errors (POST and PATCH: 429 only; webhooks: never) |
 | `N8N_TIMEOUT` | `30000` | Request timeout in milliseconds |
 
 ---
 
 ## ✨ Features
 
-- **43 tools** — the most comprehensive n8n MCP available
+- **42 tools** — the most comprehensive n8n MCP available
 - **Data Tables** — full CRUD, the only MCP with this support
-- **Automatic retry** — exponential backoff on rate limits (429) and server errors (5xx)
+- **Automatic retry** — exponential backoff on rate limits (429) and server errors (5xx). A POST or PATCH that n8n may have processed, and a webhook, are never sent twice
 - **Configurable timeout** — prevent hung requests (default 30s)
 - **Zero external dependencies** — only MCP SDK + Zod
 - **TypeScript strict mode** — fully typed, safe, and maintainable
@@ -290,6 +292,7 @@ Add to your VS Code `settings.json`:
 - API keys are **never hardcoded** — loaded exclusively from environment variables
 - Credential data is **redacted** in list responses (n8n API behavior)
 - All IDs are sanitized with `encodeURIComponent` to prevent path traversal
+- The API key goes only to the API: a triggered webhook does not receive it
 - No sensitive data is logged or exposed in error messages
 
 ---

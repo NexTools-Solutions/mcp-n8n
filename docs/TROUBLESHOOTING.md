@@ -122,7 +122,7 @@ If you modify the server code or update environment variables, the MCP process m
 
 1. In your client's MCP settings, disable (or remove) the **n8n** server
 2. Re-enable (or re-add) it
-3. The log should show `Successfully connected to stdio server` and `Found 43 tools`
+3. The log should show `Successfully connected to stdio server` and `Found 42 tools`
 
 If using npx, you can also clear the npx cache to force a fresh download:
 

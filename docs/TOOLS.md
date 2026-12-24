@@ -1,30 +1,32 @@
-# Tools — mcp-n8n v2.0
+# Tools — mcp-n8n v2.1
 
-The MCP server exposes **43 tools** organized across 11 categories. All tools communicate with the n8n REST API (v1).
+The MCP server exposes **42 tools** organized across 11 categories. All tools communicate with the n8n REST API (v1).
 
 ---
 
-## Workflows (10)
+## Workflows (9)
 
 | Tool | Description |
 |---|---|
-| `n8n_list_workflows` | List all workflows. Optionally filter by active status and limit results. |
+| `n8n_list_workflows` | List workflows: id, name, active, isArchived, dates and tags (no nodes: use `n8n_get_workflow`). Filter by active status; `limit` and `cursor` paginate. |
 | `n8n_get_workflow` | Retrieve a workflow by ID, including nodes, connections and settings. |
 | `n8n_create_workflow` | Create a new workflow from a JSON object (name, nodes, connections, settings). |
 | `n8n_update_workflow` | Update an existing workflow. Requires the complete workflow object (get it first with `n8n_get_workflow`). |
 | `n8n_delete_workflow` | Permanently delete a workflow by ID. |
 | `n8n_activate_workflow` | Activate a workflow for production. Requires at least one trigger node. |
 | `n8n_deactivate_workflow` | Deactivate a workflow (stops listening for triggers). |
-| `n8n_execute_workflow` | Trigger a workflow execution. Optionally send input data. |
 | `n8n_get_workflow_tags` | List all tags associated with a specific workflow. |
 | `n8n_update_workflow_tags` | Replace all tags on a workflow. Send an array of tag IDs. |
+
+The public API has no route to execute a workflow, so there is no tool for it (`n8n_execute_workflow`, removed in 2.1.0,
+always failed): start a workflow by its Webhook trigger with `n8n_trigger_webhook`.
 
 ## Executions (3)
 
 | Tool | Description |
 |---|---|
 | `n8n_list_executions` | List workflow executions. Filter by workflowId, status, limit and cursor. |
-| `n8n_get_execution` | Get the status and result data of a specific execution. |
+| `n8n_get_execution` | Status and dates of an execution. `includeData: true` adds the error, the last node executed and the output of each node (last 20 runs; long outputs are cut to fit `maxChars`, 40000 by default); `node` returns only that node. |
 | `n8n_delete_execution` | Permanently delete an execution record by ID. |
 
 ## Data Tables (8)
@@ -102,7 +104,7 @@ The MCP server exposes **43 tools** organized across 11 categories. All tools co
 
 | Tool | Description |
 |---|---|
-| `n8n_trigger_webhook` | Trigger a workflow via its webhook URL. Supports production and test webhooks, custom HTTP methods, body and headers. |
+| `n8n_trigger_webhook` | Trigger a workflow via its webhook URL. Supports production and test webhooks, custom HTTP methods, body, headers and query parameters. Sent once, without the API key. |
 
 ---
 

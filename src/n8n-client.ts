@@ -2,7 +2,8 @@
  * HTTP client for the n8n REST API (v1).
  *
  * Features:
- *   - Automatic retry with exponential backoff (429 / 5xx)
+ *   - Automatic retry with exponential backoff (429 / 5xx); a POST or PATCH that may have been processed, and a
+ *     webhook, are not repeated
  *   - Configurable timeout (default 30 s)
  *   - Node 16 fallback when globalThis.fetch is unavailable
  *
@@ -150,17 +151,22 @@ function isRetryable(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
+/** Sending these twice has the same effect as once. A POST or PATCH is repeated only on 429: n8n refused it unread. */
+const REPEATABLE = new Set(["GET", "HEAD", "PUT", "DELETE"]);
+
 /**
  * Core API request with retry + timeout.
  * When `raw` is true the path is used as-is (no /api/v1 prefix) — useful for
- * webhooks, healthz, etc.
+ * webhooks, healthz, etc. — and the API key is not sent: only the API reads it,
+ * and a webhook would record it in the data of the execution.
+ * With `retry: false` the request is sent once, whatever the answer.
  */
 export async function n8nRequest<T = unknown>(
   config: N8nConfig,
   method: string,
   path: string,
   body?: unknown,
-  opts?: { raw?: boolean; extraHeaders?: Record<string, string> },
+  opts?: { raw?: boolean; retry?: boolean; extraHeaders?: Record<string, string> },
 ): Promise<T> {
   const prefix = opts?.raw ? "" : API;
   const url =
@@ -168,7 +174,7 @@ export async function n8nRequest<T = unknown>(
 
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "X-N8N-API-KEY": config.apiKey,
+    ...(opts?.raw ? {} : { "X-N8N-API-KEY": config.apiKey }),
     ...opts?.extraHeaders,
   };
   if (body != null) headers["Content-Type"] = "application/json";
@@ -185,8 +191,10 @@ export async function n8nRequest<T = unknown>(
   };
 
   let lastError: Error | undefined;
+  const retries = opts?.retry === false ? 0 : MAX_RETRIES;
+  const repeatable = REPEATABLE.has(method.toUpperCase());
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       // Timeout via AbortController when available (Node 18+)
       let controller: AbortController | undefined;
@@ -209,7 +217,7 @@ export async function n8nRequest<T = unknown>(
           method,
           path,
         );
-        if (attempt < MAX_RETRIES && isRetryable(res.status)) {
+        if (attempt < retries && (repeatable ? isRetryable(res.status) : res.status === 429)) {
           lastError = err;
           await sleep(BACKOFF_BASE * 2 ** attempt);
           continue;
@@ -218,11 +226,24 @@ export async function n8nRequest<T = unknown>(
       }
 
       if (!text) return undefined as T;
-      return JSON.parse(text) as T;
+      try {
+        return JSON.parse(text) as T;
+      } catch (e) {
+        // A webhook may answer plain text.
+        if (opts?.raw) return text as T;
+        throw e;
+      }
     } catch (e) {
       if (e instanceof N8nApiError) throw e;
       lastError = e instanceof Error ? e : new Error(String(e));
-      if (attempt < MAX_RETRIES) {
+      if (!repeatable) {
+        throw new Error(
+          `n8n ${method} ${path}: no usable answer (${lastError.message}). n8n may have processed the request anyway, so ` +
+            "it was not repeated. Check in n8n before trying again.",
+          { cause: lastError },
+        );
+      }
+      if (attempt < retries) {
         await sleep(BACKOFF_BASE * 2 ** attempt);
         continue;
       }
@@ -257,9 +278,9 @@ function id(v: string): string {
 // Workflows
 // ---------------------------------------------------------------------------
 
-export function listWorkflows(cfg: N8nConfig, p?: { active?: boolean; limit?: number }) {
+export function listWorkflows(cfg: N8nConfig, p?: { active?: boolean; limit?: number; cursor?: string }) {
   return n8nRequest<{ data: unknown[]; nextCursor?: string }>(
-    cfg, "GET", withQs("/workflows", { active: p?.active, limit: p?.limit }),
+    cfg, "GET", withQs("/workflows", { active: p?.active, limit: p?.limit, cursor: p?.cursor }),
   );
 }
 
@@ -285,12 +306,6 @@ export function activateWorkflow(cfg: N8nConfig, wfId: string) {
 
 export function deactivateWorkflow(cfg: N8nConfig, wfId: string) {
   return n8nRequest<Record<string, unknown>>(cfg, "POST", `/workflows/${id(wfId)}/deactivate`);
-}
-
-export function executeWorkflow(cfg: N8nConfig, wfId: string, data?: Record<string, unknown>) {
-  return n8nRequest<{ data: { id: string; status: string; [k: string]: unknown } }>(
-    cfg, "POST", "/executions", { workflowId: wfId, data: data ?? {} },
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -323,8 +338,11 @@ export function listExecutions(
   );
 }
 
-export function getExecution(cfg: N8nConfig, execId: string) {
-  return n8nRequest<Record<string, unknown>>(cfg, "GET", `/executions/${id(execId)}`);
+/** Without `includeData` the API answers with the status and dates only. */
+export function getExecution(cfg: N8nConfig, execId: string, p?: { includeData?: boolean }) {
+  return n8nRequest<Record<string, unknown>>(
+    cfg, "GET", withQs(`/executions/${id(execId)}`, { includeData: p?.includeData || undefined }),
+  );
 }
 
 export function deleteExecution(cfg: N8nConfig, execId: string) {
@@ -533,18 +551,48 @@ export function healthCheck(cfg: N8nConfig) {
 // Webhooks
 // ---------------------------------------------------------------------------
 
-export function triggerWebhook(
+/**
+ * Path of a webhook, refused when it could leave /webhook/ (dot segments, also encoded, reach any route of the host)
+ * or carries a query or a fragment: the path is what tells which workflow runs.
+ */
+function webhookUrlPath(webhookPath: string): string {
+  const path = webhookPath.trim().replace(/^\/+/, "");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    decoded = "..";
+  }
+  // The URL parser drops tabs and line breaks, so ".\t." would become "..".
+  const unsafe = /[?#\u0000-\u001f]/.test(path) || decoded.split(/[\\/]/).some((s) => s === "." || s === "..");
+  if (!path || unsafe) {
+    throw new Error(
+      "Invalid webhookPath: use the path of the Webhook node only, without '.' or '..' segments, '?' or '#'. " +
+        "Query parameters go in `query`.",
+    );
+  }
+  return `/${path}`;
+}
+
+/** Sent once and without the API key. */
+export async function triggerWebhook(
   cfg: N8nConfig,
   webhookPath: string,
-  p?: { method?: string; data?: unknown; headers?: Record<string, string>; isTest?: boolean },
+  p?: {
+    method?: string;
+    data?: unknown;
+    headers?: Record<string, string>;
+    query?: Record<string, string | number | boolean>;
+    isTest?: boolean;
+  },
 ) {
   const prefix = p?.isTest ? "/webhook-test" : "/webhook";
-  const path = prefix + (webhookPath.startsWith("/") ? webhookPath : `/${webhookPath}`);
+  const path = withQs(prefix + webhookUrlPath(webhookPath), p?.query ?? {});
   return n8nRequest<unknown>(
     cfg,
     p?.method ?? "POST",
     path,
     p?.data,
-    { raw: true, extraHeaders: p?.headers },
+    { raw: true, retry: false, extraHeaders: p?.headers },
   );
 }

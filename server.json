@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.NexTools-Solutions/mcp-n8n",
   "title": "n8n MCP Server",
-  "description": "The most complete MCP server for n8n — 43 tools for workflows, data tables, and more.",
-  "version": "2.0.2",
+  "description": "The most complete MCP server for n8n — 42 tools for workflows, data tables, and more.",
+  "version": "2.2.0",
   "repository": {
     "url": "https://github.com/NexTools-Solutions/mcp-n8n",
     "source": "github",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@nextoolsolutions/mcp-n8n",
-      "version": "2.0.2",
+      "version": "2.2.0",
       "transport": {
         "type": "stdio"
       },

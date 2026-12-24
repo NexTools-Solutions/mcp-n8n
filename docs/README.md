@@ -2,9 +2,9 @@
 
 **Última atualização:** 2026-11-11
 
-Servidor MCP (Model Context Protocol) para a API REST do **n8n**: listar, criar, editar, ativar e executar
+Servidor MCP (Model Context Protocol) para a API REST do **n8n**: listar, criar, editar e ativar
 workflows, consultar execuções e demais recursos da API a partir do chat de um cliente MCP (Claude Code, Claude
-Desktop, Cursor, Windsurf, VS Code). Expõe **43 tools**, todas listadas em [TOOLS.md](TOOLS.md).
+Desktop, Cursor, Windsurf, VS Code). Expõe **42 tools**, todas listadas em [TOOLS.md](TOOLS.md).
 
 ---
 
@@ -14,7 +14,7 @@ Desktop, Cursor, Windsurf, VS Code). Expõe **43 tools**, todas listadas em [TOO
 |---------|----------|
 | [README.md](README.md) | Este arquivo – visão geral e índice. |
 | [SETUP.md](SETUP.md) | Instalação, variáveis de ambiente e configuração por cliente MCP. |
-| [TOOLS.md](TOOLS.md) | As 43 tools expostas. |
+| [TOOLS.md](TOOLS.md) | As 42 tools expostas. |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Problemas comuns e soluções. |
 | [MCP_VS_API.md](MCP_VS_API.md) | Quando usar o MCP no chat vs. chamar a API do n8n direto. |
 

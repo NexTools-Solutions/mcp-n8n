@@ -1,8 +1,8 @@
 {
   "name": "@nextoolsolutions/mcp-n8n",
-  "version": "2.0.2",
+  "version": "2.2.0",
   "mcpName": "io.github.NexTools-Solutions/mcp-n8n",
-  "description": "The most complete MCP server for n8n — 43 tools covering workflows, executions, data tables, tags, credentials, users, variables, projects, audit and webhooks.",
+  "description": "The most complete MCP server for n8n — 42 tools covering workflows, executions, data tables, tags, credentials, users, variables, projects, audit and webhooks.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -16,7 +16,8 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "dev": "tsx src/index.ts"
+    "dev": "tsx src/index.ts",
+    "test": "node --import tsx --test test/*.test.ts"
   },
   "keywords": [
     "mcp",

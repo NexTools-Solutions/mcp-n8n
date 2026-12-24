@@ -32,7 +32,7 @@ npm install
 |---|---|:---:|---|
 | `N8N_BASE_URL` | `http://localhost:5678` | No | Your n8n instance URL. Do **not** include `/mcp-server/http`. |
 | `N8N_API_KEY` | — | **Yes** | API key from Settings > n8n API. |
-| `N8N_MAX_RETRIES` | `3` | No | Max retry attempts on 429 (rate limit) and 5xx errors. |
+| `N8N_MAX_RETRIES` | `3` | No | Max retry attempts on 429 (rate limit) and 5xx errors. POST and PATCH are repeated only on 429, webhooks never. |
 | `N8N_TIMEOUT` | `30000` | No | Request timeout in milliseconds. |
 
 ---
@@ -153,7 +153,7 @@ After configuring, the MCP log should show:
 
 ```
 Successfully connected to stdio server
-Found 43 tools
+Found 42 tools
 ```
 
 If the server does not appear or shows an error, check [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
