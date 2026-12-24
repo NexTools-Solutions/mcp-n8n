@@ -1,0 +1,61 @@
+# Tag v<version> -> tests and package -> npm (with provenance). One job each, so the code of the dependencies (npm ci,
+# tests) never runs where the npm identity is:
+#   test: no secret and no OIDC token. Hands the packed tarball to the next job.
+#   npm: trusted publishing (OIDC, no token): the package lists this repo + release.yml as a trusted publisher on
+#     npmjs.com (with "npm publish" allowed). npm >= 11.5.1 is required, and no NODE_AUTH_TOKEN may be set (a token
+#     takes precedence over OIDC).
+# Everything downloaded has a fixed version: actions by commit, npm by version.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: tag matches the package version
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - name: test
+        run: npm ci && npm run build && npm test
+      - name: pack
+        run: mkdir packages && npm pack --ignore-scripts --pack-destination packages
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: packages
+          path: packages/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  npm:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # trusted publishing and provenance
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: npm with trusted publishing support (>= 11.5.1)
+        run: npm install -g --ignore-scripts npm@11.21.3 && npm --version
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages
+          path: packages
+      - name: publish to npm via trusted publishing (skips a version already published)
+        run: |
+          # "./": without it npm takes packages/x.tgz for a GitHub repository.
+          for f in ./packages/*.tgz; do
+            spec=$(tar -xzOf "$f" package/package.json | node -p "const p = JSON.parse(require('fs').readFileSync(0, 'utf8')); p.name + '@' + p.version")
+            if npm view "$spec" version >/dev/null 2>&1; then echo "$spec already published"; continue; fi
+            npm publish "$f" --ignore-scripts --provenance --access public
+          done

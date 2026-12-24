@@ -310,6 +310,11 @@ npm install
 | `npm run dev` | Run with tsx (no build step) |
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm start` | Run compiled version |
+| `npm test` | Run the tests |
+
+### Release
+
+Set the new version in `package.json` and `server.json`, commit, then push the tag `v<version>`. The `release` workflow runs the tests and publishes to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers), without a token.
 
 ### Project structure
 
